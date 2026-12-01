@@ -76,10 +76,16 @@ class GalleryView(
             gravity = Gravity.CENTER_VERTICAL
             if (phone) setPadding(16.dp, 16.dp, 12.dp, 4.dp) else setPadding(32.dp, 26.dp, 32.dp, 6.dp)
         }
+        // a phone: back is a chevron before the title, the buttons are icons, so "Gallery" stays on one line
+        if (phone && showBack) head.addView(IconView(context, Icon.CHEV_LEFT).apply {
+            iconScale = 0.5f
+            contentDescription = L10n.tr("Back to canvas")
+            setOnClickListener { onClose() }
+        }, LinearLayout.LayoutParams(40.dp, 44.dp).apply { marginEnd = 2.dp })
         val titles = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        titles.addView(Ui.text(context, "Gallery", 28f, bold = true))
+        titles.addView(Ui.text(context, "Gallery", if (phone) 24f else 28f, bold = true).apply { maxLines = 1 })
         val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
-        titles.addView(Ui.text(context, "Inkora $version", 12f, Ui.TEXT_DIM))
+        titles.addView(Ui.text(context, "Inkora $version", 12f, Ui.TEXT_DIM).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
         head.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
         fun quiet(label: String, run: (View) -> Unit) = Ui.text(context, label, 14f, Ui.TEXT).apply {
             gravity = Gravity.CENTER
@@ -128,24 +134,35 @@ class GalleryView(
             L10n.menu(pm.menu); pm.show()
         }
         if (!phone) head.addView(sortBtn, LinearLayout.LayoutParams(-2, 44.dp).apply { marginEnd = 10.dp })
-        if (showBack) head.addView(quiet("‹ " + L10n.tr("Back to canvas")) { onClose() }, LinearLayout.LayoutParams(-2, 44.dp).apply { marginEnd = 10.dp })
+        if (showBack && !phone) head.addView(quiet("‹ " + L10n.tr("Back to canvas")) { onClose() }, LinearLayout.LayoutParams(-2, 44.dp).apply { marginEnd = 10.dp })
+        val gap = if (phone) 6.dp else 10.dp
         if (onSettings != null) head.addView(IconView(context, Icon.SETTINGS).apply {
             iconScale = 0.5f
             background = Ui.rounded(Ui.CARD, 12f)
             contentDescription = L10n.tr("Settings")
             setOnClickListener { v -> onSettings.invoke(v) }
-        }, LinearLayout.LayoutParams(44.dp, 44.dp).apply { marginEnd = 10.dp })
-        val importBtn = quiet(L10n.tr("Import")) {}
-        importBtn.setOnClickListener { onImport(importBtn) }
-        head.addView(importBtn, LinearLayout.LayoutParams(-2, 44.dp).apply { marginEnd = 10.dp })
+        }, LinearLayout.LayoutParams(44.dp, 44.dp).apply { marginEnd = gap })
+        if (phone) {
+            val importIcon = IconView(context, Icon.IMPORT).apply {
+                iconScale = 0.5f
+                background = Ui.rounded(Ui.CARD, 12f)
+                contentDescription = L10n.tr("Import")
+            }
+            importIcon.setOnClickListener { onImport(importIcon) }
+            head.addView(importIcon, LinearLayout.LayoutParams(44.dp, 44.dp).apply { marginEnd = gap })
+        } else {
+            val importBtn = quiet(L10n.tr("Import")) {}
+            importBtn.setOnClickListener { onImport(importBtn) }
+            head.addView(importBtn, LinearLayout.LayoutParams(-2, 44.dp).apply { marginEnd = gap })
+        }
         head.addView(Ui.text(context, if (phone) "＋" else "＋  " + L10n.tr("New canvas"), 14f, Ui.ON_ACCENT, true).apply {
             gravity = Gravity.CENTER
-            setPadding(18.dp, 0, 18.dp, 0)
+            setPadding(if (phone) 0 else 18.dp, 0, if (phone) 0 else 18.dp, 0)
             background = Ui.rounded(Ui.ACCENT, 12f)
             foreground = Ui.ripple(12f)
             contentDescription = L10n.tr("New canvas")
             setOnClickListener { onNew() }
-        }, LinearLayout.LayoutParams(-2, 44.dp))
+        }, LinearLayout.LayoutParams(if (phone) 44.dp else -2, 44.dp))
         col.addView(head)
         if (phone) {
             val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; setPadding(16.dp, 8.dp, 12.dp, 0) }
