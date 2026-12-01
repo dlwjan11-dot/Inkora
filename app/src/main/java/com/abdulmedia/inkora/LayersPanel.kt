@@ -891,6 +891,7 @@ class LayersPanel(
             "Draw inside this layer" to { drawInside(layer, index) },
             "Add layer mask" to { addMask(layer, index) },
             "Duplicate" to { duplicate(layer, index) },
+            "Split into ink and color" to { splitInkColor(layer, index) },
             "Merge Down" to { mergeDown(index) },
             "Clear" to { clear(layer) },
             "Move Up" to { move(index, index + 1) },
@@ -924,6 +925,9 @@ class LayersPanel(
             actions.add(1, "Edit 3D scene" to { onEdit3D?.invoke(layer); Unit })
             actions.add(actions.size - 1, "Rasterize" to { layer.scene = null; changed() })
         }
+        // splitting is for painted layers only
+        if (layer.vector != null || layer.isLayerMask || layer.adjust != null || layer.scene != null)
+            actions.removeAll { it.first == "Split into ink and color" }
         buttonGrid(box, actions)
         return box
     }
@@ -1004,6 +1008,49 @@ class LayersPanel(
         expanded = false
         changed()
         onEditAdjust?.invoke(layer)
+    }
+
+    /**
+     * A painting or a photo of one as two layers above it: the dark lines (ink) and the soft colors
+     * under them, to work on separately. The original stays where it is.
+     */
+    private fun splitInkColor(src: Layer, index: Int) {
+        if (blocked() || src.adjust != null || src.scene != null) return
+        if (doc.layers.size + 2 > doc.maxLayers()) { cv.listener?.onMessage("Layer limit reached for this canvas size"); return }
+        val w = src.bitmap.width; val h = src.bitmap.height
+        val ink = try { doc.createLayer() } catch (e: OutOfMemoryError) { null }
+        val color = try { doc.createLayer() } catch (e: OutOfMemoryError) { null }
+        if (ink == null || color == null) {
+            ink?.bitmap?.recycle(); color?.bitmap?.recycle()
+            cv.listener?.onMessage("Not enough memory for another layer right now"); return
+        }
+        // ink: the dark parts, as dark as they were, everything light let go
+        val row = IntArray(w)
+        for (y in 0 until h) {
+            src.bitmap.getPixels(row, 0, w, 0, y, w, 1)
+            for (i in 0 until w) {
+                val c = row[i]
+                val a = c ushr 24
+                if (a == 0) { row[i] = 0; continue }
+                val r = (c shr 16) and 255; val g = (c shr 8) and 255; val b = c and 255
+                val lum = (r * 77 + g * 151 + b * 28) shr 8
+                val k = ((170 - lum) * 255 / 130).coerceIn(0, 255) * a / 255
+                row[i] = (k shl 24) or ((r * 3 / 5) shl 16) or ((g * 3 / 5) shl 8) or (b * 3 / 5)
+            }
+            ink.bitmap.setPixels(row, 0, w, 0, y, w, 1)
+        }
+        // color: the picture made soft (small, then big again), so it reads as washes
+        val small = Bitmap.createScaledBitmap(src.bitmap, (w / 8).coerceAtLeast(1), (h / 8).coerceAtLeast(1), true)
+        Canvas(color.bitmap).drawBitmap(small, null, android.graphics.Rect(0, 0, w, h), Paint(Paint.FILTER_BITMAP_FLAG))
+        small.recycle()
+        ink.name = L10n.tr("Ink"); color.name = L10n.tr("Color")
+        ink.groupId = src.groupId; color.groupId = src.groupId
+        structural("Split into ink and color") {
+            doc.layers.addAll(index + 1, listOf(color, ink))
+            doc.activeIndex = doc.layers.indexOf(ink)
+            true
+        }
+        cv.listener?.onMessage("Ink and Color layers added above it")
     }
 
     private fun duplicate(src: Layer, index: Int) {
