@@ -49,6 +49,8 @@ class MainActivity : Activity(), CanvasView.Listener {
     private lateinit var doneBtn: android.widget.TextView
     private lateinit var colorBtn: ColorSwatchView
     private lateinit var undoBtn: IconView
+    private lateinit var phoneUndo: IconView
+    private lateinit var phoneRedo: IconView
     private lateinit var redoBtn: IconView
     private lateinit var sizeSlider: VerticalSlider
     private lateinit var opacitySlider: VerticalSlider
@@ -173,7 +175,7 @@ class MainActivity : Activity(), CanvasView.Listener {
         cv.watercolorDrying = prefs.getBoolean("watercolorDrying", false)
         cv.wetBleed = prefs.getBoolean("wetBleed", true)
         cv.measureUnit = runCatching { MeasureUnit.valueOf(prefs.getString("measure_unit", "PX")!!) }.getOrDefault(MeasureUnit.PX)
-        if (!prefs.getBoolean("sidebar", true)) sideBar.visibility = View.GONE
+        showSideBar()
         cv.pressureGamma = prefs.getFloat("pressureGamma", 1f)
         timeLapseOn = prefs.getBoolean("timelapse", true)
         cv.fillThreshold = prefs.getFloat("fillThreshold", cv.fillThreshold)
@@ -695,6 +697,21 @@ class MainActivity : Activity(), CanvasView.Listener {
         side.addView(redoBtn, LinearLayout.LayoutParams(44.dp, 44.dp))
         root.addView(side, FrameLayout.LayoutParams(-2, -2))
 
+        // a phone has no hand island: undo and redo sit at the end of the bottom bar
+        phoneUndo = IconView(this, Icon.UNDO).apply {
+            contentDescription = L10n.tr("Undo")
+            setOnClickListener { cv.undo() }
+            setOnLongClickListener { v -> if (cv.isDocReady() && !busy()) HistoryScrub.show(v, cv) {}; true }
+        }
+        phoneRedo = IconView(this, Icon.REDO).apply {
+            contentDescription = L10n.tr("Redo")
+            setOnClickListener { cv.redo() }
+            setOnLongClickListener { v -> if (cv.isDocReady() && !busy()) HistoryScrub.show(v, cv) {}; true }
+        }
+        val phoneHistory = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        phoneHistory.addView(phoneUndo, LinearLayout.LayoutParams(42.dp, 46.dp))
+        phoneHistory.addView(phoneRedo, LinearLayout.LayoutParams(42.dp, 46.dp))
+
         // ---------- the tool bar and the bar of the current tool's settings ----------
         dock = ToolRail(this, prefs, object : ToolRail.Host {
             override fun pick(id: String, anchor: View, again: Boolean) = railPick(id, anchor, again)
@@ -703,6 +720,7 @@ class MainActivity : Activity(), CanvasView.Listener {
             override fun side() = railSide()
             override fun setSide(side: String) = setRailSide(side)
         })
+        dock.phoneEnd = phoneHistory
         root.addView(dock, FrameLayout.LayoutParams(-2, -2))
         optionsBar = OptionsBar(this)
         root.addView(optionsBar, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
@@ -1099,7 +1117,8 @@ class MainActivity : Activity(), CanvasView.Listener {
     private fun applySides() {
         val side = railSide()
         val n = narrow
-        dock.horizontal = n
+        if (dock.horizontal != n) { dock.horizontal = n; dock.rebuild() }
+        showSideBar()
         val top = !n && dock.mode == ToolRail.TOP
         // the tool bar goes into the top row when it is "on top", else straight on the screen
         val wantParent: ViewGroup = if (top) toolsSlot else root
@@ -1271,12 +1290,22 @@ class MainActivity : Activity(), CanvasView.Listener {
 
     private fun dockEdge(): String = railSide()
 
+    /**
+     * The hand island (size and opacity sliders, undo, redo) is for big screens. A phone has the
+     * size and opacity in the strip over the bottom bar and undo/redo at its end instead.
+     */
+    private fun showSideBar() {
+        if (!::sideBar.isInitialized) return
+        val want = !narrow && !focusMode && gallery == null && prefs.getBoolean("sidebar", true)
+        sideBar.visibility = if (want) View.VISIBLE else View.GONE
+    }
+
     private fun setFocus(on: Boolean) {
         focusMode = on
         val v = if (on) View.GONE else View.VISIBLE
         topBar.visibility = v
         if (on) { root.removeCallbacks(islandsOut); root.removeCallbacks(islandsBack); islandsAlpha(1f) }
-        sideBar.visibility = if (on || !prefs.getBoolean("sidebar", true)) View.GONE else View.VISIBLE
+        showSideBar()
         dock.visibility = v
         dock.dismissEditor()
         updateOptions()
@@ -2671,7 +2700,7 @@ class MainActivity : Activity(), CanvasView.Listener {
         }
         override var sidebarShown: Boolean
             get() = prefs.getBoolean("sidebar", true)
-            set(v) { prefs.edit().putBoolean("sidebar", v).apply(); sideBar.visibility = if (v && !focusMode) View.VISIBLE else View.GONE; dock.rebuild(); applySides() }
+            set(v) { prefs.edit().putBoolean("sidebar", v).apply(); showSideBar(); dock.rebuild(); applySides() }
         override var watercolorDrying: Boolean
             get() = cv.watercolorDrying
             set(v) { cv.watercolorDrying = v; prefs.edit().putBoolean("watercolorDrying", v).apply() }
@@ -4971,7 +5000,7 @@ class MainActivity : Activity(), CanvasView.Listener {
         if (!focusMode) {
             topBar.visibility = View.VISIBLE
             // the size and opacity sliders stay hidden when they were turned off in Prefs
-            sideBar.visibility = if (prefs.getBoolean("sidebar", true)) View.VISIBLE else View.GONE
+            showSideBar()
             dock.visibility = View.VISIBLE
             pinned.values.forEach { it.visibility = View.VISIBLE }
             updateOptions()
@@ -5080,6 +5109,10 @@ class MainActivity : Activity(), CanvasView.Listener {
         redoBtn.isEnabled = cv.history.canRedo
         undoBtn.invalidate()
         redoBtn.invalidate()
+        if (::phoneUndo.isInitialized) {
+            phoneUndo.isEnabled = cv.history.canUndo; phoneRedo.isEnabled = cv.history.canRedo
+            phoneUndo.invalidate(); phoneRedo.invalidate()
+        }
         if (::layerName.isInitialized) layerName.text = cv.doc.active.name
         syncVectorMode()
         refreshPins()

@@ -95,6 +95,8 @@ class ToolRail(context: Context, private val prefs: SharedPreferences, private v
 
     /** a phone: the rail lies along the bottom */
     var horizontal = false
+    /** a phone: what sits at the end of the bottom bar (undo and redo), after the tools */
+    var phoneEnd: View? = null
         set(v) { if (field != v) { field = v; rebuild() } }
 
     private var order: MutableList<String> = loadOrder()
@@ -382,7 +384,13 @@ class ToolRail(context: Context, private val prefs: SharedPreferences, private v
         addTools(row, false, 46)
         row.addView(moreButton(), LayoutParams(42.dp, 46.dp))
         val hs = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; overScrollMode = OVER_SCROLL_NEVER; addView(row) }
-        addView(hs, LayoutParams(-1, -1))
+        val end = phoneEnd
+        if (end == null) { addView(hs, LayoutParams(-1, -1)); return }
+        // the tools scroll; undo and redo stay at the end, always in reach of the thumb
+        addView(hs, LayoutParams(0, -1, 1f))
+        addView(View(context).apply { setBackgroundColor(Ui.DIVIDER) }, LayoutParams(1.dp, 26.dp).apply { marginStart = 2.dp; marginEnd = 2.dp })
+        (end.parent as? android.view.ViewGroup)?.removeView(end)
+        addView(end, LayoutParams(-2, -1))
     }
 
     // ---------------------------------------------------------------- ⋯ edit the tool bar
