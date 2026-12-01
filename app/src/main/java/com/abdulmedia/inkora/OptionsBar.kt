@@ -57,6 +57,8 @@ class OptionsBar(context: Context) : LinearLayout(context) {
     fun setTitle(ic: Icon, name: String) {
         icon.icon = ic
         title.text = L10n.tr(name)
+        // a phone: the icon says which tool it is; the room goes to the settings
+        title.visibility = if (context.narrow) GONE else VISIBLE
     }
 
     /**

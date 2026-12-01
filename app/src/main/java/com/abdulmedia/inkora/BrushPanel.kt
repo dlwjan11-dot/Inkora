@@ -208,8 +208,11 @@ class BrushPanel(
     private fun rebuild() {
         removeAllViews()
         // ---- header: name, search, Import ----
+        val phone = context.narrow
         val head = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(6.dp, 0, 0, 10.dp) }
-        head.addView(Ui.text(context, title, 20f, bold = true), LayoutParams(-2, -2).apply { marginEnd = 10.dp })
+        // a phone: the title has its own row, so the search field gets the width
+        if (phone) addView(Ui.text(context, title, 20f, bold = true).apply { setPadding(6.dp, 0, 0, 8.dp) })
+        else head.addView(Ui.text(context, title, 20f, bold = true), LayoutParams(-2, -2).apply { marginEnd = 10.dp })
         val field = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -276,17 +279,26 @@ class BrushPanel(
         addView(head)
         addView(View(context).apply { setBackgroundColor(Ui.DIVIDER) }, LayoutParams(-1, 1).apply { bottomMargin = 8.dp })
 
-        // ---- sets on the start side, brushes beside them ----
-        val row = LinearLayout(context).apply { orientation = HORIZONTAL }
-        val setScroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false }
         setsColumn.removeAllViews()
         (setsColumn.parent as? android.view.ViewGroup)?.removeView(setsColumn)
-        setScroll.addView(setsColumn)
-        row.addView(setScroll, LayoutParams(if (context.narrow) 116.dp else 178.dp, -1))
-        row.addView(View(context).apply { setBackgroundColor(Ui.DIVIDER) }, LayoutParams(1, -1).apply { marginStart = 6.dp; marginEnd = 10.dp })
         (listScroll.parent as? android.view.ViewGroup)?.removeView(listScroll)
-        row.addView(listScroll, LayoutParams(0, -1, 1f))
-        addView(row, LayoutParams(-1, 0, 1f))
+        if (phone) {
+            // ---- a phone: the sets as a row of chips on top, the brushes the full width under them ----
+            setsColumn.orientation = HORIZONTAL
+            val chipScroll = android.widget.HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; addView(setsColumn) }
+            addView(chipScroll, LayoutParams(-1, 40.dp).apply { bottomMargin = 8.dp })
+            addView(listScroll, LayoutParams(-1, 0, 1f))
+        } else {
+            // ---- sets on the start side, brushes beside them ----
+            setsColumn.orientation = VERTICAL
+            val row = LinearLayout(context).apply { orientation = HORIZONTAL }
+            val setScroll = ScrollView(context).apply { isVerticalScrollBarEnabled = false }
+            setScroll.addView(setsColumn)
+            row.addView(setScroll, LayoutParams(178.dp, -1))
+            row.addView(View(context).apply { setBackgroundColor(Ui.DIVIDER) }, LayoutParams(1, -1).apply { marginStart = 6.dp; marginEnd = 10.dp })
+            row.addView(listScroll, LayoutParams(0, -1, 1f))
+            addView(row, LayoutParams(-1, 0, 1f))
+        }
 
         val all = sets()
         if (currentSet !in all) currentSet = all.firstOrNull() ?: ""
@@ -322,10 +334,11 @@ class BrushPanel(
             item.addView(Ui.text(context, setLabel(set), 13.5f).apply {
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
-            }, LayoutParams(0, -2, 1f))
+            }, if (phone) LayoutParams(-2, -2).apply { marginEnd = 6.dp } else LayoutParams(0, -2, 1f))
             if (hasSelected) item.addView(View(context).apply { background = Ui.rounded(Ui.ACCENT, 4f); tag = "dot" }, LayoutParams(6.dp, 6.dp).apply { marginEnd = 6.dp })
             item.addView(Ui.text(context, itemsOf(set).size.toString(), 11.5f, Ui.TEXT_DIM))
-            setsColumn.addView(item, LayoutParams(-1, 40.dp).apply { bottomMargin = 2.dp })
+            if (phone) setsColumn.addView(item, LayoutParams(-2, 38.dp).apply { marginEnd = 4.dp })
+            else setsColumn.addView(item, LayoutParams(-1, 40.dp).apply { bottomMargin = 2.dp })
         }
         refreshSets()
         buildList()
@@ -335,7 +348,7 @@ class BrushPanel(
         for (i in 0 until setsColumn.childCount) {
             val item = setsColumn.getChildAt(i) as? LinearLayout ?: continue
             val on = query.isEmpty() && item.tag == currentSet
-            item.background = if (on) Ui.rounded(Ui.ACCENT_SOFT, 10f) else null
+            item.background = if (on) Ui.rounded(Ui.ACCENT_SOFT, 10f) else if (context.narrow) Ui.rounded(Ui.CARD, 10f) else null
             (item.getChildAt(0) as? android.widget.TextView)?.let {
                 it.setTextColor(if (on) Ui.ACCENT else Ui.TEXT)
                 it.typeface = Fonts.get(if (on) 600 else 400)

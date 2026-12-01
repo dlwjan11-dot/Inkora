@@ -1869,8 +1869,26 @@ class MainActivity : Activity(), CanvasView.Listener {
                 }
                 clipToOutline = true
             }
-            sheet.addView(View(this).apply { background = Ui.rounded(Ui.TEXT_DIM, 3f); alpha = 0.6f },
-                LinearLayout.LayoutParams(40.dp, 5.dp).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = 8.dp; bottomMargin = 4.dp })
+            // the grip: drag it down to close the sheet
+            val grip = FrameLayout(this)
+            grip.addView(View(this).apply { background = Ui.rounded(Ui.TEXT_DIM, 3f); alpha = 0.6f },
+                FrameLayout.LayoutParams(40.dp, 5.dp, Gravity.CENTER))
+            var downY = 0f
+            grip.setOnTouchListener { _, e ->
+                when (e.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> downY = e.rawY
+                    MotionEvent.ACTION_MOVE -> sheet.translationY = (e.rawY - downY).coerceAtLeast(0f)
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        if (e.rawY - downY > 90.dp) popup?.dismiss()
+                        else sheet.animate().translationY(0f).setDuration(150).start()
+                    }
+                }
+                true
+            }
+            sheet.addView(grip, LinearLayout.LayoutParams(-1, 22.dp))
+            // the panel's own card frame would show as a box inside the sheet
+            content.background = null
+            content.elevation = 0f
             val maxH = (root.height * 0.85f).toInt()
             val h = if (heightDp == null) ViewGroup.LayoutParams.WRAP_CONTENT else min(heightDp.dp, maxH)
             sheet.addView(content, if (heightDp == null) LinearLayout.LayoutParams(-1, -2) else LinearLayout.LayoutParams(-1, 0, 1f))
@@ -2535,7 +2553,9 @@ class MainActivity : Activity(), CanvasView.Listener {
         colorPanel = panel
         // a grab strip on top: drag it and the color panel becomes a floating window
         val holder = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        holder.addView(colorGrabber(), LinearLayout.LayoutParams(-1, 26.dp))
+        // (a phone has no floating windows: its sheet has a grip of its own)
+        if (!narrow) holder.addView(colorGrabber(), LinearLayout.LayoutParams(-1, 26.dp))
+        else panel.background = null
         holder.addView(ScrollView(this).apply { addView(panel) }, LinearLayout.LayoutParams(-1, 0, 1f))
         showPanel(colorBtn, holder, 360, 846)
         if (recolor) popup?.setOnDismissListener { cv.vectorEditor.endStyle(); refreshAll() }
